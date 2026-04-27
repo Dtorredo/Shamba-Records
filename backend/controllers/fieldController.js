@@ -152,6 +152,34 @@ const getMyFields = async (req, res) => {
     return getFields(req, res);
 };
 
+const getGlobalFields = async (req, res) => {
+    try {
+        const snapshot = await db.collection('fields').get();
+        const fields = snapshot.docs.map((doc) => {
+            const data = doc.data();
+            const normalized = normalizeField(doc.id, data);
+            
+            // If it's not the owner or an admin, return restricted data
+            if (req.user.role !== 'admin' && data.assignedAgentId !== req.user._id) {
+                return {
+                    _id: doc.id,
+                    name: "Field Location", // Anonymize name
+                    cropType: data.cropType,
+                    currentStage: data.currentStage,
+                    location: data.location,
+                    computedStatus: normalized.computedStatus,
+                    isGlobal: true, // Mark as global for frontend styling
+                };
+            }
+            return normalized;
+        });
+
+        return res.json(fields);
+    } catch (error) {
+        return res.status(500).json({ message: error.message || 'Failed to load global fields' });
+    }
+};
+
 const assignField = async (req, res) => {
     try {
         const { assignedAgentId } = req.body;
@@ -288,6 +316,7 @@ module.exports = {
     createField,
     getFields,
     getMyFields,
+    getGlobalFields,
     assignField,
     updateFieldStage,
     addFieldUpdate,

@@ -13,6 +13,7 @@ interface Field {
   imageUrl?: string;
   assignedAgent?: { email?: string } | null;
   location?: { coordinates?: [number, number] };
+  isGlobal?: boolean;
 }
 
 interface MapComponentProps {
@@ -48,6 +49,17 @@ export default function MapComponent({
         shadowSize: [41, 41],
       })
 
+      // Grey icon for other agents' fields
+      const GlobalIcon = L.icon({
+        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-grey.png',
+        iconRetinaUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-grey.png',
+        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+        iconSize: [25, 41],
+        iconAnchor: [12, 41],
+        popupAnchor: [1, -34],
+        shadowSize: [41, 41],
+      })
+
       const map = L.map(mapRef.current, {
         center: center,
         zoom: zoom,
@@ -66,8 +78,8 @@ export default function MapComponent({
       // Custom Zoom Control (top-right)
       L.control.zoom({ position: 'topright' }).addTo(map)
 
-      // Add markers from live API
-      fetchWithAuth('/fields')
+      // Add markers from global API (includes both own and others)
+      fetchWithAuth('/fields/global')
         .then((payload: Field[] | { fields?: Field[] } | { data?: Field[] }) => {
           if (!mapInstanceRef.current) return;
           const map = mapInstanceRef.current as L.Map;
@@ -81,6 +93,7 @@ export default function MapComponent({
           const realCoordinatePoints: [number, number][] = []
           
           fields.forEach((field, idx) => {
+            const isMyField = !field.isGlobal;
             const hasCoords =
               Array.isArray(field.location?.coordinates) &&
               field.location.coordinates.length === 2 &&
@@ -97,25 +110,37 @@ export default function MapComponent({
             if (hasCoords) {
               realCoordinatePoints.push([lat, lng])
             }
-            const marker = L.marker([lat, lng], { icon: DefaultIcon }).addTo(map)
+            const marker = L.marker([lat, lng], { 
+              icon: isMyField ? DefaultIcon : GlobalIcon,
+              opacity: isMyField ? 1 : 0.7 
+            }).addTo(map)
 
             const title = field.name || 'Unnamed Field'
-            const org = field.assignedAgent?.email?.split('@')[0] || 'Unassigned Agent'
+            const org = field.assignedAgent?.email?.split('@')[0] || 'Another Agent'
             const imageBlock = field.imageUrl
               ? `<img src="${field.imageUrl}" alt="${title}" style="width: 100%; height: 90px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; border: 1px solid #49513b;" />`
               : ''
             
-            marker.bindPopup(`
-              <div style="font-family: Inter, sans-serif; background: #1a1c19; color: #e8eae7; padding: 12px; border-radius: 10px; min-width: 180px; border: 1px solid #49513b;">
+            const popupContent = isMyField ? `
+              <div style="font-family: Inter, sans-serif; background: #1a1c19; color: #e8eae7; padding: 12px; border-radius: 10px; min-width: 180px; border: 1px solid #52b788;">
                 ${imageBlock}
-                <strong style="color: #52b788; font-size: 13px;">${title}</strong><br/>
-                <span style="color: #b8bfb1; font-size: 11px;">By: ${org}</span><br/>
+                <strong style="color: #52b788; font-size: 13px;">${title} (Mine)</strong><br/>
                 <div style="margin-top: 8px; padding: 6px 10px; background: #121411; border-radius: 6px; font-size: 12px; font-weight: 700; color: #e8eae7;">
                   Crop: ${field.cropType || 'Mixed Crop'} · ${field.currentStage || 'Planted'}
                   <br/><span style="font-size: 10px; font-weight: 400; color: #52b788;">Status: ${field.computedStatus || 'Active'}</span>
                 </div>
               </div>
-            `, {
+            ` : `
+              <div style="font-family: Inter, sans-serif; background: #1a1c19; color: #e8eae7; padding: 12px; border-radius: 10px; min-width: 180px; border: 1px solid #49513b;">
+                <strong style="color: #b8bfb1; font-size: 13px;">External Field</strong><br/>
+                <span style="color: #b8bfb1; font-size: 11px;">View Only</span><br/>
+                <div style="margin-top: 8px; padding: 6px 10px; background: #121411; border-radius: 6px; font-size: 12px; font-weight: 700; color: #b8bfb1;">
+                  Crop: ${field.cropType || 'Mixed Crop'} · ${field.currentStage || 'Planted'}
+                </div>
+              </div>
+            `;
+
+            marker.bindPopup(popupContent, {
               className: 'greenmap-popup',
               maxWidth: 220,
             })

@@ -4,6 +4,7 @@ const {
     createField,
     getFields,
     getMyFields,
+    getGlobalFields,
     assignField,
     updateFieldStage,
     addFieldUpdate,
@@ -17,6 +18,7 @@ router.route('/')
     .get(protect, getFields);
 
 router.get('/my', protect, getMyFields);
+router.get('/global', protect, getGlobalFields);
 router.patch('/:id/assign', protect, admin, assignField);
 router.patch('/:id/stage', protect, updateFieldStage);
 router.post('/:id/updates', protect, addFieldUpdate);
